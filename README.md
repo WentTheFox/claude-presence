@@ -120,6 +120,7 @@ On every machine, create `claude-presence.json` in your Claude config directory 
 - **Nothing is stored:** the server keeps state in memory and drops a machine after 60 seconds of silence.
 - **If the server is unreachable,** each machine shows its own sessions as before.
 - The server speaks plain HTTP. Keep it on a private network or VPN, or put it behind a TLS reverse proxy.
+- A certificate from your own CA works if the CA is trusted by the operating system (Node 22.19+ or 24.5+); otherwise set `NODE_EXTRA_CA_CERTS`.
 - Machines are told apart by hostname. Set `"machine"` inside `"server"` if two share one.
 
 ## Commands

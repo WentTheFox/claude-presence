@@ -2,15 +2,28 @@
 // server nothing here touches the network.
 const crypto = require('crypto');
 const os = require('os');
+const tls = require('tls');
 const config = require('./config');
 
 const TIMEOUT_MS = 4000;
+
+// Also trust the operating system's certificates, so a server behind a private CA
+// works. Needs Node 22.19+ or 24.5+; older versions need NODE_EXTRA_CA_CERTS.
+function trustSystemCertificates() {
+  try {
+    tls.setDefaultCACertificates([
+      ...tls.getCACertificates('default'),
+      ...tls.getCACertificates('system'),
+    ]);
+  } catch {}
+}
 
 function getServer() {
   const file = config.getPresenceConfig().server || {};
   const url = process.env.CLAUDE_PRESENCE_SERVER || file.url;
   const token = process.env.CLAUDE_PRESENCE_TOKEN || file.token;
   if (!url || !token) return null;
+  if (url.startsWith('https:')) trustSystemCertificates();
   // Hashed so the hostname itself is not sent
   const name = file.machine || os.hostname();
   const machine = crypto.createHash('sha256').update(name).digest('hex').slice(0, 16);
