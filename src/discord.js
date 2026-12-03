@@ -12,6 +12,9 @@ class DiscordPresence {
   async connect() {
     if (this.destroyed) return;
 
+    // A replaced client keeps its IPC socket open unless closed, piling up connections
+    this._discard();
+
     try {
       // Try CJS require first, fall back to dynamic import for ESM
       let ClientClass;
@@ -21,29 +24,44 @@ class DiscordPresence {
         ({ Client: ClientClass } = await import('@xhayper/discord-rpc'));
       }
 
-      this.client = new ClientClass({ clientId: this.clientId });
+      ClientClass = this.ClientClass || ClientClass;
+      const client = new ClientClass({ clientId: this.clientId });
+      this.client = client;
+      // Events from a client that has since been replaced are ignored
+      const current = () => this.client === client;
 
-      this.client.on('ready', () => {
+      client.on('ready', () => {
+        if (!current()) return;
         this.connected = true;
         this.reconnecting = false;
         if (this.onReady) this.onReady(); // [patch]
       });
-      this.client.on('error', () => { // [patch] unhandled 'error' events crashed the daemon
+      client.on('error', () => { // [patch] unhandled 'error' events crashed the daemon
+        if (!current()) return;
         this.connected = false;
         if (!this.destroyed) this._scheduleReconnect();
       });
 
-      this.client.on('disconnected', () => {
+      client.on('disconnected', () => {
+        if (!current()) return;
         this.connected = false;
         if (!this.destroyed) this._scheduleReconnect();
       });
 
-      await this.client.login();
-      this.connected = true;
+      await client.login();
+      if (current()) this.connected = true;
     } catch {
+      // A timed-out handshake leaves the socket open
+      this._discard();
       this.connected = false;
       if (!this.destroyed) this._scheduleReconnect();
     }
+  }
+
+  _discard() {
+    const client = this.client;
+    this.client = null;
+    if (client) Promise.resolve().then(() => client.destroy()).catch(() => {});
   }
 
   _scheduleReconnect() {
