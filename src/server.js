@@ -53,21 +53,27 @@ function createServer({ token, ttlMs = 60_000, now = Date.now } = {}) {
     req.on('end', () => {
       let body;
       try { body = JSON.parse(raw); } catch {}
-      const { machine, sessions } = body || {};
-      if (typeof machine !== 'string' || !/^[\w-]{1,64}$/.test(machine) || !Array.isArray(sessions)) {
+      const { machine, instance = '', sessions } = body || {};
+      if (typeof machine !== 'string' || !/^[\w-]{1,64}$/.test(machine) || typeof instance !== 'string' || !/^[\w-]{0,64}$/.test(instance) || !Array.isArray(sessions)) {
         return reply(400, { error: 'bad request' });
       }
       for (const [id, entry] of machines) {
         if (now() - entry.seen > ttlMs) machines.delete(id);
       }
+      const key = `${machine}/${instance}`;
       if (sessions.length === 0) {
-        machines.delete(machine);
-      } else if (machines.has(machine) || machines.size < MAX_MACHINES) {
-        machines.set(machine, { seen: now(), sessions: sessions.slice(0, MAX_SESSIONS).map(clean) });
+        machines.delete(key);
+      } else if (machines.has(key) || machines.size < MAX_MACHINES) {
+        machines.set(key, { machine, seen: now(), sessions: sessions.slice(0, MAX_SESSIONS).map(clean) });
       }
-      reply(200, {
-        others: [...machines].filter(([id]) => id !== machine).map(([, entry]) => entry.sessions),
-      });
+      const same = [];
+      const others = new Map();
+      for (const [id, entry] of machines) {
+        if (id === key) continue;
+        if (entry.machine === machine) same.push(...entry.sessions);
+        else others.set(entry.machine, [...(others.get(entry.machine) || []), ...entry.sessions]);
+      }
+      reply(200, { same, others: [...others.values()] });
     });
   });
 }

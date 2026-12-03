@@ -121,7 +121,7 @@ On every machine, create `claude-presence.json` in your Claude config directory 
 - **If the server is unreachable,** each machine shows its own sessions as before.
 - The server speaks plain HTTP. Keep it on a private network or VPN, or put it behind a TLS reverse proxy.
 - A certificate from your own CA works if the CA is trusted by the operating system (Node 22.19+ or 24.5+); otherwise set `NODE_EXTRA_CA_CERTS`.
-- Machines are told apart by hostname. Set `"machine"` inside `"server"` if two share one.
+- Machines are told apart by hostname. Systems that share one (dual boot, WSL, a VM) count as one machine, with their sessions combined. Set `"machine"` inside `"server"` to override the name.
 
 ## Commands
 

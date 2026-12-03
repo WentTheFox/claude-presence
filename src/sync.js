@@ -24,30 +24,36 @@ function getServer() {
   const token = process.env.CLAUDE_PRESENCE_TOKEN || file.token;
   if (!url || !token) return null;
   if (url.startsWith('https:')) trustSystemCertificates();
-  // Hashed so the hostname itself is not sent
-  const name = file.machine || os.hostname();
-  const machine = crypto.createHash('sha256').update(name).digest('hex').slice(0, 16);
+  // Hashed so the hostname itself is not sent. Systems sharing a hostname (dual boot,
+  // WSL, a VM) count as one machine, while `instance` keeps their sessions apart.
+  const hash = (v) => crypto.createHash('sha256').update(v).digest('hex').slice(0, 16);
+  const name = (file.machine || os.hostname()).toLowerCase();
+  const machine = hash(name);
+  const instance = hash(`${name} ${os.platform()} ${os.release()}`);
   // The same on every machine sharing the token, without revealing it
   const partyId = crypto.createHmac('sha256', token).update('lobby').digest('hex').slice(0, 32);
-  return { url: url.replace(/\/+$/, ''), token, machine, partyId };
+  return { url: url.replace(/\/+$/, ''), token, machine, instance, partyId };
 }
 
-// Publish this machine's sessions and get the other machines'. Returns an array of
-// session arrays, or [] when the server is unconfigured or unreachable.
+const NOTHING = { same: [], others: [] };
+
+// Publish this system's sessions and get the rest: `same` is the sessions of other
+// systems on this machine, `others` one session array per other machine. Both are
+// empty when the server is unconfigured or unreachable.
 async function exchange(sessions, server = getServer(), fetchImpl = fetch) {
-  if (!server) return [];
+  if (!server) return NOTHING;
   try {
     const res = await fetchImpl(`${server.url}/v1/sync`, {
       method: 'POST',
       headers: { authorization: `Bearer ${server.token}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ machine: server.machine, sessions }),
+      body: JSON.stringify({ machine: server.machine, instance: server.instance, sessions }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    if (!res.ok) return [];
+    if (!res.ok) return NOTHING;
     const body = await res.json();
-    return body.others.filter(Array.isArray);
+    return { same: body.same || [], others: body.others.filter(Array.isArray) };
   } catch {
-    return [];
+    return NOTHING;
   }
 }
 

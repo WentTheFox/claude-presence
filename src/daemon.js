@@ -95,13 +95,13 @@ function resetOrphanTimer() {
 }
 
 // Other machines' sessions from the last exchange with the optional server
-let remoteMachines = [];
+let remote = { same: [], others: [] };
 let localSessions = [];
 let lastSent = null;
 let syncTimer = null;
 
 async function render() {
-  const presence = buildPresence([localSessions, ...remoteMachines], { partyId: getServer()?.partyId });
+  const presence = buildPresence([[...localSessions, ...remote.same], ...remote.others], { partyId: getServer()?.partyId });
   if (!presence || !discord.connected) return;
   const key = JSON.stringify(presence);
   if (key === lastSent) return;
@@ -111,7 +111,7 @@ async function render() {
 
 async function syncRemote() {
   localSessions = await Promise.all(liveSessions().map(summary));
-  remoteMachines = await exchange(localSessions);
+  remote = await exchange(localSessions);
   await render();
 }
 

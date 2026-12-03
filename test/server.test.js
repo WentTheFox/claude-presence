@@ -5,6 +5,7 @@ const { exchange } = require('../src/sync');
 const { summarize, buildPresence } = require('../src/presence');
 
 const TOKEN = 'test-token-0123456789';
+const none = { same: [], others: [] };
 const session = (project, updated) => summarize({
   workspace: { project, dir: `/home/me/${project}`, branch: 'secret-branch' },
   tokens: { in: 1000, out: 500 },
@@ -17,7 +18,7 @@ async function withServer(options, run) {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const url = `http://127.0.0.1:${server.address().port}`;
   try {
-    await run((machine, token = TOKEN) => ({ url, token, machine }));
+    await run((machine, token = TOKEN, instance = '') => ({ url, token, machine, instance }));
   } finally {
     server.close();
   }
@@ -25,10 +26,20 @@ async function withServer(options, run) {
 
 test('machines see each other, not themselves, and leave on an empty update', () =>
   withServer({}, async (as) => {
-    assert.deepStrictEqual(await exchange([session('a', 1)], as('one')), []);
-    assert.deepStrictEqual(await exchange([session('b', 2)], as('two')), [[session('a', 1)]]);
+    assert.deepStrictEqual(await exchange([session('a', 1)], as('one')), none);
+    assert.deepStrictEqual(await exchange([session('b', 2)], as('two')), { same: [], others: [[session('a', 1)]] });
     await exchange([], as('one'));
-    assert.deepStrictEqual(await exchange([session('b', 2)], as('two')), []);
+    assert.deepStrictEqual(await exchange([session('b', 2)], as('two')), none);
+  }));
+
+test('systems sharing a machine are combined, not overwritten or counted twice', () =>
+  withServer({}, async (as) => {
+    await exchange([session('a', 1)], as('pc', TOKEN, 'windows'));
+    assert.deepStrictEqual(await exchange([session('b', 2)], as('pc', TOKEN, 'wsl')),
+      { same: [session('a', 1)], others: [] });
+    const seen = await exchange([session('c', 3)], as('laptop'));
+    assert.strictEqual(seen.others.length, 1);
+    assert.strictEqual(seen.others[0].length, 2);
   }));
 
 test('silent machines expire', () => {
@@ -36,19 +47,19 @@ test('silent machines expire', () => {
   return withServer({ ttlMs: 100, now: () => time }, async (as) => {
     await exchange([session('a', 1)], as('one'));
     time = 101;
-    assert.deepStrictEqual(await exchange([session('b', 2)], as('two')), []);
+    assert.deepStrictEqual(await exchange([session('b', 2)], as('two')), none);
   });
 });
 
 test('wrong token stores nothing', () =>
   withServer({}, async (as) => {
     await exchange([session('a', 1)], as('one', 'wrong'));
-    assert.deepStrictEqual(await exchange([session('b', 2)], as('two')), []);
+    assert.deepStrictEqual(await exchange([session('b', 2)], as('two')), none);
   }));
 
 test('unconfigured or unreachable server falls back to nothing', async () => {
-  assert.deepStrictEqual(await exchange([session('a', 1)], null), []);
-  assert.deepStrictEqual(await exchange([session('a', 1)], { url: 'http://127.0.0.1:1', token: TOKEN, machine: 'x' }), []);
+  assert.deepStrictEqual(await exchange([session('a', 1)], null), none);
+  assert.deepStrictEqual(await exchange([session('a', 1)], { url: 'http://127.0.0.1:1', token: TOKEN, machine: 'x' }), none);
 });
 
 test('hidden projects leak neither name, detail, repo nor path', () => {
