@@ -99,6 +99,29 @@ Running multiple Claude Code instances? The presence automatically:
 - Displays the most recently active session's details
 - Shows per-session token breakdown on hover
 
+### Multiple Machines (optional server)
+
+Each machine only sees its own sessions. To combine them, run the small server somewhere all your machines can reach. The hooks and daemon still run on each machine; the server only relays session summaries, and the status then reads e.g. `Working on app [3 sessions, 2 machines]`. With two or more active machines they also appear as a multiplayer lobby, e.g. `(2 of 4)`; nobody can join it.
+
+```bash
+docker run -d --restart unless-stopped -p 8787:8787 \
+  -e CLAUDE_PRESENCE_TOKEN="$(openssl rand -hex 32)" ghcr.io/wentthefox/claude-presence-server:latest
+```
+
+On every machine, create `claude-presence.json` in your Claude config directory (`~/.claude`), keeping any keys already there:
+
+```json
+{ "server": { "url": "http://your-server:8787", "token": "the same token" } }
+```
+
+`CLAUDE_PRESENCE_SERVER` and `CLAUDE_PRESENCE_TOKEN` work instead. The new settings apply to daemons started afterwards.
+
+- **What is sent:** project name, public repo URL, activity, model, version, token counts and timestamps, plus a hash of the hostname. No paths or branches; projects hidden by your blocklist are sent without name or activity detail.
+- **Nothing is stored:** the server keeps state in memory and drops a machine after 60 seconds of silence.
+- **If the server is unreachable,** each machine shows its own sessions as before.
+- The server speaks plain HTTP. Keep it on a private network or VPN, or put it behind a TLS reverse proxy.
+- Machines are told apart by hostname. Set `"machine"` inside `"server"` if two share one.
+
 ## Commands
 
 | Command | Description |
