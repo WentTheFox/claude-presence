@@ -104,7 +104,6 @@ const ORPHAN_TIMEOUT_MS = 600_000;
 const WATCH_INTERVAL_MS = 1500;
 const STDIN_TIMEOUT_MS = 3000;
 const SYNC_INTERVAL_MS = 15_000;
-const LOBBY_SIZE = 4;
 
 function sanitizeSessionId(sessionId) {
   return String(sessionId).replace(/[^A-Za-z0-9_.-]/g, '_');
@@ -219,7 +218,6 @@ module.exports = {
   WATCH_INTERVAL_MS,
   STDIN_TIMEOUT_MS,
   SYNC_INTERVAL_MS,
-  LOBBY_SIZE,
   sanitizeSessionId,
   bridgeKey,
   bridgePath,

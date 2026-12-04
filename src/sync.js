@@ -30,9 +30,7 @@ function getServer() {
   const name = (file.machine || os.hostname()).toLowerCase();
   const machine = hash(name);
   const instance = hash(`${name} ${os.platform()} ${os.release()}`);
-  // The same on every machine sharing the token, without revealing it
-  const partyId = crypto.createHmac('sha256', token).update('lobby').digest('hex').slice(0, 32);
-  return { url: url.replace(/\/+$/, ''), token, machine, instance, partyId };
+  return { url: url.replace(/\/+$/, ''), token, machine, instance };
 }
 
 const NOTHING = { same: [], others: [] };

@@ -81,10 +81,9 @@ function summarize(session, { visible, repoUrl } = {}) {
 
 // machines: one array of summaries per machine. Order does not affect the result, so
 // every machine renders the same presence.
-// partyId: when set and several machines are active, they show as a multiplayer lobby.
 // imageMode: 'client' (default) puts Claude/OpenCode on the large image and status on
 // the small image; 'model' puts the model provider on the large image instead.
-function buildPresence(machines, { partyId, imageMode = 'client' } = {}) {
+function buildPresence(machines, { imageMode = 'client' } = {}) {
   const active = machines.filter((m) => m.length > 0);
   const sessions = active.flat();
   if (sessions.length === 0) return null;
@@ -135,12 +134,6 @@ function buildPresence(machines, { partyId, imageMode = 'client' } = {}) {
 
   // Discord rejects an empty buttons array, so only set it when there is a public repo
   if (primary.repoUrl) presence.buttons = [{ label: 'View Repository', url: primary.repoUrl }];
-  // No join secret is set, so the lobby is for show only
-  if (partyId && active.length > 1) {
-    presence.partyId = partyId;
-    presence.partySize = active.length;
-    presence.partyMax = Math.max(config.LOBBY_SIZE, active.length);
-  }
   if (starts.length) presence.startTimestamp = new Date(Math.min(...starts));
 
   return presence;

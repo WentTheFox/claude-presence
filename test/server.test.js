@@ -81,10 +81,6 @@ test('combined presence counts machines and is order independent', () => {
   assert.deepStrictEqual(buildPresence([two, one]), presence);
   assert.strictEqual(buildPresence([one, []]).details, 'Working on b [2 sessions]');
   assert.strictEqual(buildPresence([[]]), null);
-
-  const lobby = buildPresence([one, two], { partyId: 'p' });
-  assert.deepStrictEqual([lobby.partyId, lobby.partySize, lobby.partyMax], ['p', 2, 4]);
-  assert.strictEqual(buildPresence([one], { partyId: 'p' }).partySize, undefined);
 });
 
 test('Claude and OpenCode sessions share one presence and one count', () => {

@@ -183,8 +183,7 @@ Each machine only sees its own sessions. To combine them, run the small server
 somewhere all your machines can reach. The hooks/plugin and daemon still run on
 each machine; the server only relays session summaries, and the status then
 reads e.g. `Working on app [3 sessions, 2 machines]`. Sessions from Claude Code
-and OpenCode count together. With two or more active machines they also appear
-as a multiplayer lobby, e.g. `(2 of 4)`; nobody can join it.
+and OpenCode count together.
 
 ```bash
 docker run -d --restart unless-stopped -p 8787:8787 \
@@ -417,5 +416,6 @@ MIT, see [LICENSE](LICENSE). Copyright (c) 2026 backyarddd. This fork is
 maintained by [WentTheFox](https://github.com/WentTheFox).
 
 Status icons from [Heroicons](https://heroicons.com) (MIT License). The
-generated OpenCode/model images in `assets/` are placeholders and are not
-official brand artwork.
+Claude/Anthropic logo and model images in `assets/` are placeholders and are not
+official brand artwork; the OpenCode logo is the official mark from
+[opencode.ai/brand](https://opencode.ai/brand).

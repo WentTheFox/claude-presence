@@ -109,7 +109,6 @@ let syncTimer = null;
 
 async function render() {
   const presence = buildPresence([[...localSessions, ...remote.same], ...remote.others], {
-    partyId: getServer()?.partyId,
     imageMode: config.getImageMode(),
   });
   if (!presence || !discord.connected) return;

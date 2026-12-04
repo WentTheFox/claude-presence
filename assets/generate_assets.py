@@ -1,35 +1,20 @@
 #!/usr/bin/env python3
 """Generate the placeholder Discord Rich Presence art assets.
 
-These are abstract, shape-based recreations of each provider's mark, not
-official brand artwork. Replace them with official logos before publishing a
-public Discord application.
+The Claude/Anthropic mark and model marks are abstract, shape-based recreations
+of each provider's mark, not official brand artwork. The OpenCode logo is the
+official avatar from opencode.ai/brand and is not generated here. Replace the
+placeholders with official logos before publishing a public Discord application.
 
 Requires Pillow: python -m pip install pillow
 """
 import math
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 SIZE = 1024
 SUPERSAMPLE = 4
 OUT = Path(__file__).resolve().parent
-
-MONO_CANDIDATES = [
-    "C:/Windows/Fonts/consolab.ttf",
-    "C:/Windows/Fonts/consola.ttf",
-    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
-    "DejaVuSansMono-Bold.ttf",
-]
-
-
-def load_font(candidates, size):
-    for name in candidates:
-        try:
-            return ImageFont.truetype(name, size)
-        except OSError:
-            continue
-    return ImageFont.load_default()
 
 
 def square_gradient(top, bottom, size=SIZE):
@@ -38,15 +23,6 @@ def square_gradient(top, bottom, size=SIZE):
         t = y / (size - 1)
         grad.putpixel((0, y), tuple(int(top[i] * (1 - t) + bottom[i] * t) for i in range(3)))
     return grad.resize((size, size))
-
-
-def opencode():
-    image, sd = large_canvas((11, 18, 32), (17, 24, 39))
-    sd.rounded_rectangle((246, 336, 778, 688), radius=48, fill=(15, 23, 42), outline=(94, 234, 212), width=10)
-    mono = load_font(MONO_CANDIDATES, 230 * SUPERSAMPLE)
-    sd.draw.text((318 * SUPERSAMPLE, 408 * SUPERSAMPLE), ">", font=mono, fill=(94, 234, 212))
-    sd.rounded_rectangle((500, 560, 650, 600), radius=20, fill=(125, 211, 252))
-    save_model(image, "opencode-logo.png")
 
 
 class ScaledDraw:
@@ -123,20 +99,20 @@ def rotated_rect(cx, cy, length, width, degrees):
     ]
 
 
-def model_anthropic():
-    accent = (212, 162, 127)
-    light = (245, 208, 181)
-    dark = (20, 12, 30)
-    image, sd = model_canvas((26, 16, 37), (15, 10, 24), accent)
+def claude_logo():
+    # Claude Code and the Anthropic model share one orange mark.
+    orange = (217, 119, 87)
+    dark = (20, 20, 19)
+    image, sd = large_canvas(dark, dark)
 
-    # Claude's spark: eight rays alternating long and short, with a ringed core.
     for i in range(8):
-        radius = 232 if i % 2 == 0 else 176
-        x, y = point(512, 512, radius, i * 45)
-        sd.line([(512, 512), (x, y)], fill=accent, width=44)
-        sd.ellipse((x - 22, y - 22, x + 22, y + 22), fill=accent)
-    sd.ellipse((446, 446, 578, 578), fill=light)
+        x, y = point(512, 512, 200, i * 45)
+        sd.line([(512, 512), (x, y)], fill=orange, width=56)
+        sd.ellipse((x - 28, y - 28, x + 28, y + 28), fill=orange)
+    sd.ellipse((460, 460, 564, 564), fill=orange)
     sd.ellipse((482, 482, 542, 542), fill=dark)
+
+    save_model(image, "claude-logo.png")
     save_model(image, "model-anthropic.png")
 
 
@@ -265,8 +241,8 @@ def model_other():
 
 
 def main():
-    opencode()
-    model_anthropic()
+    # opencode-logo.png/.svg are the official OpenCode avatar; see docs/discord-assets.md.
+    claude_logo()
     model_openai()
     model_google()
     model_deepseek()
