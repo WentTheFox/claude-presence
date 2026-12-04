@@ -21,20 +21,15 @@ async function main() {
     const sessionId = input.session_id;
     if (!sessionId) return;
 
+    const config = require('../config');
     const bridge = require('../bridge');
+    const key = config.bridgeKey('claude', sessionId);
 
     // Kill the daemon
-    const pid = bridge.readPid(sessionId);
-    if (pid) {
-      try {
-        process.kill(pid, 'SIGTERM');
-      } catch {
-        // Process already dead - that's fine
-      }
-    }
+    bridge.killDaemon(key);
 
     // Clean up bridge files
-    bridge.remove(sessionId);
+    bridge.remove(key);
   } catch {
     // Never break Claude Code
   }

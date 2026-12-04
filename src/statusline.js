@@ -25,8 +25,11 @@ async function main() {
     if (sessionId) {
       const bridge = require('./bridge');
       const config = require('./config');
+      const key = config.bridgeKey('claude', sessionId);
 
       const bridgeData = {
+        session_id: sessionId,
+        client: 'claude',
         timestamp: Math.floor(Date.now() / 1000),
       };
 
@@ -50,8 +53,8 @@ async function main() {
         bridgeData.context_remaining_pct = input.context_window.remaining_percentage;
       }
 
-      bridge.write(sessionId, bridgeData);
-      bridge.ensureDaemon(sessionId, input.cwd || input.workspace?.current_dir); // [patch]
+      bridge.write(key, bridgeData);
+      bridge.ensureDaemon(key, input.cwd || input.workspace?.current_dir); // [patch]
     }
   } catch {
     // Don't let bridge errors break the statusline

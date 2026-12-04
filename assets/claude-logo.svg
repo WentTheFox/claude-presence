@@ -9,10 +9,7 @@
       <stop offset="100%" stop-color="#7C3AED"/>
     </linearGradient>
   </defs>
-  <!-- Background circle -->
-  <circle cx="512" cy="512" r="480" fill="url(#bg)"/>
-  <!-- Outer ring -->
-  <circle cx="512" cy="512" r="420" fill="none" stroke="#7C3AED" stroke-width="12" opacity="0.3"/>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
   <!-- Stylized "C" spark / AI symbol -->
   <!-- Main spark shape - a stylized asterisk/star representing AI -->
   <g transform="translate(512,512)">

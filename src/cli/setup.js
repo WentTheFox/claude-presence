@@ -1,6 +1,9 @@
 const fs = require('fs');
 const path = require('path');
 const config = require('../config');
+const { commandOnPath } = require('../command');
+const opencode = require('../opencode/install');
+const { cleanupLegacyBridge } = require('./cleanup');
 
 const HOOK_SCRIPTS = {
   SessionStart: 'hooks/session-start.js',
@@ -25,7 +28,7 @@ function createHookEntry(command) {
   };
 }
 
-// Pulls every claude-presence hook out of an event, leaving the user's own hooks - and
+// Pulls every code-presence hook out of an event, leaving the user's own hooks - and
 // their entries' matchers - untouched. Returns the commands that were removed.
 function extractOwnHooks(entries) {
   const removed = [];
@@ -86,20 +89,19 @@ function setHookForEvent(settings, eventName, command) {
 }
 
 function writeSettings(settings) {
+  fs.mkdirSync(config.CLAUDE_CONFIG_DIR, { recursive: true });
   const tmpPath = config.SETTINGS_PATH + '.tmp';
   fs.writeFileSync(tmpPath, JSON.stringify(settings, null, 2));
   fs.renameSync(tmpPath, config.SETTINGS_PATH);
 }
 
-function run() {
-  console.log('Setting up claude-presence...\n');
-
+function setupClaude() {
   // Read current settings
   let settings = {};
   try {
     settings = JSON.parse(fs.readFileSync(config.SETTINGS_PATH, 'utf8'));
   } catch {
-    console.log('No existing settings.json found, creating fresh config.');
+    console.log('No existing Claude Code settings.json found, creating fresh config.');
   }
 
   const statuslineCmd = getStatuslineCommand();
@@ -120,7 +122,7 @@ function run() {
     presenceConfig.originalStatusline = currentStatusline;
     presenceConfig.installedAt = new Date().toISOString();
     presenceConfigChanged = true;
-    console.log('  Saved original statusline for chaining.');
+    console.log('  Saved original Claude Code statusline for chaining.');
   }
 
   if (presenceConfigChanged) config.savePresenceConfig(presenceConfig);
@@ -142,11 +144,44 @@ function run() {
 
   writeSettings(settings);
 
-  if (hooksAdded > 0) console.log(`  ${hooksAdded} hook(s) added.`);
-  if (hooksUpdated > 0) console.log(`  ${hooksUpdated} hook(s) repointed to this install.`);
-  if (hooksAdded === 0 && hooksUpdated === 0) console.log('  Hooks already up to date.');
+  if (hooksAdded > 0) console.log(`  ${hooksAdded} Claude Code hook(s) added.`);
+  if (hooksUpdated > 0) console.log(`  ${hooksUpdated} Claude Code hook(s) repointed to this install.`);
+  if (hooksAdded === 0 && hooksUpdated === 0) console.log('  Claude Code hooks already up to date.');
   if (statuslineChanged) {
-    console.log('  Statusline updated (original will be chained).');
+    console.log('  Claude Code statusline updated (original will be chained).');
+  }
+}
+
+function setupOpencode() {
+  try {
+    const file = opencode.install();
+    console.log(`  OpenCode plugin installed: ${file}`);
+  } catch (err) {
+    console.log(`  Could not install the OpenCode plugin: ${err.message}`);
+  }
+}
+
+function run(options = {}) {
+  console.log(`Setting up ${config.APP_NAME}...\n`);
+
+  cleanupLegacyBridge();
+
+  const detectedClaude = fs.existsSync(config.CLAUDE_CONFIG_DIR) || commandOnPath('claude');
+  const detectedOpencode = fs.existsSync(config.OPENCODE_CONFIG_DIR) || commandOnPath('opencode');
+  // Install for every detected client. If neither is detected, prepare both so a later
+  // install of either client works without re-running setup.
+  const withClaude = options.claude != null
+    ? options.claude
+    : (detectedClaude || !detectedOpencode);
+  const withOpencode = options.opencode != null
+    ? options.opencode
+    : (detectedOpencode || !detectedClaude);
+
+  if (withClaude) setupClaude();
+  if (withOpencode) setupOpencode();
+  if (!withClaude && !withOpencode) {
+    console.log('Nothing selected to install. Use --claude and/or --opencode.');
+    return;
   }
 
   console.log('\nSetup complete!\n');
@@ -156,23 +191,24 @@ function run() {
     console.log('IMPORTANT: You need to set your Discord Application Client ID.');
     console.log('');
     console.log('  Option 1: Set environment variable:');
-    console.log('    export CLAUDE_PRESENCE_CLIENT_ID="your-client-id"');
+    console.log('    export CODE_PRESENCE_CLIENT_ID="your-client-id"');
     console.log('');
     console.log('  Option 2: Create a Discord Application:');
     console.log('    1. Go to https://discord.com/developers/applications');
     console.log('    2. Click "New Application"');
     console.log('    3. Copy the Application ID');
     console.log('    4. Upload images under Rich Presence > Art Assets:');
-    console.log('       - "claude-logo" (main image)');
-    console.log('       - "status-coding" (small icon)');
-    console.log('       - "status-thinking" (small icon)');
-    console.log('       - "status-idle" (small icon)');
+    console.log('       - "claude-logo" and "opencode-logo" (main image)');
+    console.log('       - "status-coding", "status-thinking", "status-idle" (small icon)');
+    console.log('       - optional "model-*" provider images');
+    console.log('    See docs/discord-assets.md for the exact list.');
     console.log('');
   } else {
     console.log(`Discord Client ID: ${config.DISCORD_CLIENT_ID}`);
   }
 
-  console.log('Discord presence will activate on your next Claude Code session.');
+  if (withClaude) console.log('Claude Code: presence starts with a new session.');
+  if (withOpencode) console.log('OpenCode: the plugin is picked up live, or after /reload in the TUI.');
 }
 
 module.exports = { run, setHookForEvent, extractOwnHooks, getHookCommand, getStatuslineCommand };

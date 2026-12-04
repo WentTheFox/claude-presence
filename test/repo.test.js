@@ -3,15 +3,15 @@ const assert = require('node:assert');
 const { githubUrl, isPublic, clearCache } = require('../src/repo');
 
 test('normalizes github remotes', () => {
-  const want = 'https://github.com/WentTheFox/claude-presence';
+  const want = 'https://github.com/WentTheFox/code-presence';
   for (const r of [
-    'git@github.com:WentTheFox/claude-presence.git',
-    'https://github.com/WentTheFox/claude-presence.git',
-    'https://github.com/WentTheFox/claude-presence',
-    'https://github.com/WentTheFox/claude-presence/',
-    'ssh://git@github.com/WentTheFox/claude-presence.git',
-    'git@work.github.com:WentTheFox/claude-presence.git',
-    'git://github.com/WentTheFox/claude-presence.git',
+    'git@github.com:WentTheFox/code-presence.git',
+    'https://github.com/WentTheFox/code-presence.git',
+    'https://github.com/WentTheFox/code-presence',
+    'https://github.com/WentTheFox/code-presence/',
+    'ssh://git@github.com/WentTheFox/code-presence.git',
+    'git@work.github.com:WentTheFox/code-presence.git',
+    'git://github.com/WentTheFox/code-presence.git',
   ]) assert.strictEqual(githubUrl(r), want, r);
 });
 

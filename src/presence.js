@@ -8,13 +8,43 @@ function formatTokens(n) {
   return String(n);
 }
 
+function clientOf(session) {
+  return session && session.client === 'opencode' ? 'opencode' : 'claude';
+}
+
+function clientLabel(client) {
+  return Object.prototype.hasOwnProperty.call(config.CLIENT_LABELS, client)
+    ? config.CLIENT_LABELS[client]
+    : config.CLIENT_LABELS.claude;
+}
+
+function modelFamily(session) {
+  const provided = String(session?.modelFamily || '').toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(config.IMAGE_KEYS.models, provided)) return provided;
+
+  const haystack = `${session?.model_provider || ''} ${session?.model_id || ''} ${session?.model || ''}`.toLowerCase();
+  if (/anthropic|claude/.test(haystack)) return 'anthropic';
+  if (/openai|gpt|o[1345]\b/.test(haystack)) return 'openai';
+  if (/google|gemini|gemma/.test(haystack)) return 'google';
+  if (/deepseek/.test(haystack)) return 'deepseek';
+  if (/meta|llama/.test(haystack)) return 'meta';
+  if (/mistral|codestral/.test(haystack)) return 'mistral';
+  if (/ollama|qwen|local/.test(haystack)) return 'ollama';
+  if (/xai|grok/.test(haystack)) return 'xai';
+  return 'other';
+}
+
+function modelImageKey(session) {
+  const family = modelFamily(session);
+  return Object.prototype.hasOwnProperty.call(config.IMAGE_KEYS.models, family)
+    ? config.IMAGE_KEYS.models[family]
+    : config.IMAGE_KEYS.models.other;
+}
+
 function activityToImageKey(status) {
-  switch (status) {
-    case 'coding': return config.IMAGE_KEYS.coding;
-    case 'thinking': return config.IMAGE_KEYS.thinking;
-    case 'idle':
-    default: return config.IMAGE_KEYS.idle;
-  }
+  return Object.prototype.hasOwnProperty.call(config.IMAGE_KEYS.status, status)
+    ? config.IMAGE_KEYS.status[status]
+    : config.IMAGE_KEYS.status.idle;
 }
 
 function activityToSmallText(session) {
@@ -23,7 +53,7 @@ function activityToSmallText(session) {
     case 'coding': return 'Working...';
     case 'thinking': return 'Thinking...';
     case 'idle': return 'Waiting for input';
-    default: return 'Claude Code';
+    default: return clientLabel(clientOf(session));
   }
 }
 
@@ -34,9 +64,11 @@ const toMs = (t) => (t < 1e12 ? t * 1000 : t);
 function summarize(session, { visible, repoUrl } = {}) {
   const project = (visible && session.workspace?.project) || null;
   return {
+    client: clientOf(session),
     project,
     repoUrl: (project && repoUrl) || null,
     model: session.model || null,
+    modelFamily: modelFamily(session),
     version: session.version || null,
     tokensIn: session.tokens?.in || 0,
     tokensOut: session.tokens?.out || 0,
@@ -50,7 +82,9 @@ function summarize(session, { visible, repoUrl } = {}) {
 // machines: one array of summaries per machine. Order does not affect the result, so
 // every machine renders the same presence.
 // partyId: when set and several machines are active, they show as a multiplayer lobby.
-function buildPresence(machines, { partyId } = {}) {
+// imageMode: 'client' (default) puts Claude/OpenCode on the large image and status on
+// the small image; 'model' puts the model provider on the large image instead.
+function buildPresence(machines, { partyId, imageMode = 'client' } = {}) {
   const active = machines.filter((m) => m.length > 0);
   const sessions = active.flat();
   if (sessions.length === 0) return null;
@@ -66,18 +100,35 @@ function buildPresence(machines, { partyId } = {}) {
   if (count > 1) counts.push(`${count} sessions`);
   if (active.length > 1) counts.push(`${active.length} machines`);
 
+  const clientCounts = new Map();
+  for (const session of sessions) {
+    const client = clientOf(session);
+    clientCounts.set(client, (clientCounts.get(client) || 0) + 1);
+  }
+  const clientSummary = [...clientCounts]
+    .map(([client, n]) => `${n} ${clientLabel(client)}`)
+    .join(', ');
+
   // Details line: git project name (never the branch), unless hidden by the blocklist
-  const base = primary.project ? `Working on ${primary.project}` : 'Using Claude Code';
+  const primaryClient = clientOf(primary);
+  const base = primary.project ? `Working on ${primary.project}` : `Using ${clientLabel(primaryClient)}`;
   const details = counts.length ? `${base} [${counts.join(', ')}]` : base;
-  const state = `${formatTokens(tokensIn + tokensOut)} tokens | ${primary.model || 'Claude'}`;
+  const state = `${formatTokens(tokensIn + tokensOut)} tokens | ${primary.model || clientLabel(primaryClient)}`;
+
+  const largeImageKey = imageMode === 'model'
+    ? modelImageKey(primary)
+    : config.clientImageKey(primaryClient);
+  const largeImageText = imageMode === 'model'
+    ? `${primary.model || clientLabel(primaryClient)} | ${clientLabel(primaryClient)}`
+    : `${clientLabel(primaryClient)}${primary.version ? ` v${primary.version}` : ''}`;
 
   const presence = {
     details: details.slice(0, 128),
     state: state.slice(0, 128),
-    largeImageKey: config.IMAGE_KEYS.large,
-    largeImageText: count > 1
-      ? `${count} sessions | ${formatTokens(tokensIn)} in / ${formatTokens(tokensOut)} out`
-      : (primary.version ? `Claude Code v${primary.version}` : 'Claude Code'),
+    largeImageKey,
+    largeImageText: (count > 1
+      ? `${count} sessions | ${clientSummary} | ${formatTokens(tokensIn)} in / ${formatTokens(tokensOut)} out`
+      : largeImageText).slice(0, 128),
     smallImageKey: activityToImageKey(primary.status),
     smallImageText: activityToSmallText(primary).slice(0, 128),
   };
@@ -95,4 +146,11 @@ function buildPresence(machines, { partyId } = {}) {
   return presence;
 }
 
-module.exports = { formatTokens, summarize, buildPresence };
+module.exports = {
+  formatTokens,
+  clientOf,
+  clientLabel,
+  modelFamily,
+  summarize,
+  buildPresence,
+};

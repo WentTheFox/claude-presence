@@ -20,8 +20,8 @@ function trustSystemCertificates() {
 
 function getServer() {
   const file = config.getPresenceConfig().server || {};
-  const url = process.env.CLAUDE_PRESENCE_SERVER || file.url;
-  const token = process.env.CLAUDE_PRESENCE_TOKEN || file.token;
+  const url = process.env.CODE_PRESENCE_SERVER || process.env.CLAUDE_PRESENCE_SERVER || file.url;
+  const token = process.env.CODE_PRESENCE_TOKEN || process.env.CLAUDE_PRESENCE_TOKEN || file.token;
   if (!url || !token) return null;
   if (url.startsWith('https:')) trustSystemCertificates();
   // Hashed so the hostname itself is not sent. Systems sharing a hostname (dual boot,

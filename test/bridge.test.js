@@ -1,0 +1,34 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const crypto = require('crypto');
+const config = require('../src/config');
+const bridge = require('../src/bridge');
+
+test('Claude keeps its session id, OpenCode gets a safe prefix', () => {
+  assert.strictEqual(config.bridgeKey('claude', 'abc-123'), 'abc-123');
+  assert.strictEqual(config.bridgeKey('opencode', 'ses_abc/123'), 'opencode-ses_abc_123');
+});
+
+test('readAllSessions exposes the bridge key, not just session_id', () => {
+  const id = `test-${crypto.randomUUID()}`;
+  const key = config.bridgeKey('opencode', id);
+  try {
+    bridge.write(key, { session_id: id, client: 'opencode', activity: { status: 'idle' } });
+    const own = bridge.readAllSessions().find((s) => s._key === key);
+    assert.ok(own);
+    assert.strictEqual(bridge.keyOf(own), key);
+    assert.strictEqual(bridge.keyOf({ session_id: 'legacy' }), 'legacy');
+  } finally {
+    bridge.remove(key);
+  }
+  assert.strictEqual(bridge.read(key), null);
+});
+
+test('a daemon on one session does not delete another session', () => {
+  // keyOf is what the daemon uses to decide which bridge file belongs to it.
+  const a = { _key: 'a', session_id: 'a' };
+  const b = { _key: 'opencode-b', session_id: 'b' };
+  assert.strictEqual(bridge.keyOf(a), 'a');
+  assert.strictEqual(bridge.keyOf(b), 'opencode-b');
+  assert.notStrictEqual(bridge.keyOf(a), bridge.keyOf(b));
+});

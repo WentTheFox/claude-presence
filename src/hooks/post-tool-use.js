@@ -59,8 +59,12 @@ async function main() {
     const toolName = input.tool_name;
     if (!sessionId || !toolName) return;
 
+    const config = require('../config');
     const bridge = require('../bridge');
-    bridge.write(sessionId, {
+    const key = config.bridgeKey('claude', sessionId);
+    bridge.write(key, {
+      session_id: sessionId,
+      client: 'claude',
       timestamp: Math.floor(Date.now() / 1000),
       activity: {
         status: 'coding',
@@ -69,7 +73,7 @@ async function main() {
         updated_at: Math.floor(Date.now() / 1000),
       },
     });
-    bridge.ensureDaemon(sessionId, input.cwd); // [patch]
+    bridge.ensureDaemon(key, input.cwd); // [patch]
   } catch {
     // Never break Claude Code
   }

@@ -1,9 +1,10 @@
 {
-  "name": "claude-presence",
-  "version": "1.2.0",
-  "description": "Discord Rich Presence for Claude Code CLI - show your AI coding session on Discord",
+  "name": "code-presence",
+  "version": "2.0.0",
+  "description": "Discord Rich Presence for Claude Code and OpenCode - show your AI coding sessions on Discord",
   "main": "src/daemon.js",
   "bin": {
+    "code-presence": "./bin/cli.js",
     "claude-presence": "./bin/cli.js"
   },
   "scripts": {
@@ -14,6 +15,7 @@
     "rich-presence",
     "claude",
     "claude-code",
+    "opencode",
     "ai",
     "coding",
     "cli"
@@ -30,16 +32,18 @@
   "files": [
     "bin/",
     "src/",
+    "docs/",
+    "assets/",
     "README.md"
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/WentTheFox/claude-presence.git"
+    "url": "git+https://github.com/WentTheFox/code-presence.git"
   },
   "bugs": {
-    "url": "https://github.com/WentTheFox/claude-presence/issues"
+    "url": "https://github.com/WentTheFox/code-presence/issues"
   },
-  "homepage": "https://github.com/WentTheFox/claude-presence#readme",
+  "homepage": "https://github.com/WentTheFox/code-presence#readme",
   "dependencies": {
     "@xhayper/discord-rpc": "^1.3.1"
   }

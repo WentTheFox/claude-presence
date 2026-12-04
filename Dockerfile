@@ -1,4 +1,4 @@
-# Optional combining server only; the hooks and daemon still run on each machine.
+# Optional combining server only; the hooks/plugin and daemon still run on each machine.
 FROM docker.io/library/node:24-alpine
 WORKDIR /app
 COPY src/server.js ./

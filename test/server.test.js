@@ -3,6 +3,7 @@ const assert = require('node:assert');
 const { createServer } = require('../src/server');
 const { exchange } = require('../src/sync');
 const { summarize, buildPresence } = require('../src/presence');
+const config = require('../src/config');
 
 const TOKEN = 'test-token-0123456789';
 const none = { same: [], others: [] };
@@ -76,7 +77,7 @@ test('combined presence counts machines and is order independent', () => {
   const two = [session('c', 2)];
   const presence = buildPresence([one, two]);
   assert.strictEqual(presence.details, 'Working on b [3 sessions, 2 machines]');
-  assert.strictEqual(presence.state, '4.5k tokens | Claude');
+  assert.strictEqual(presence.state, '4.5k tokens | Claude Code');
   assert.deepStrictEqual(buildPresence([two, one]), presence);
   assert.strictEqual(buildPresence([one, []]).details, 'Working on b [2 sessions]');
   assert.strictEqual(buildPresence([[]]), null);
@@ -85,3 +86,94 @@ test('combined presence counts machines and is order independent', () => {
   assert.deepStrictEqual([lobby.partyId, lobby.partySize, lobby.partyMax], ['p', 2, 4]);
   assert.strictEqual(buildPresence([one], { partyId: 'p' }).partySize, undefined);
 });
+
+test('Claude and OpenCode sessions share one presence and one count', () => {
+  const claude = summarize({
+    client: 'claude',
+    workspace: { project: 'app', dir: '/home/me/app' },
+    activity: { status: 'coding', detail: 'Editing app.js', updated_at: 10 },
+    tokens: { in: 1000, out: 500 },
+    session_start: 1_800_000_000_000,
+  }, { visible: true });
+  const opencode = summarize({
+    client: 'opencode',
+    workspace: { project: 'app', dir: '/home/me/app' },
+    model: 'DeepSeek V4.1 Flash',
+    model_id: 'deepseek-v4.1-flash',
+    model_provider: 'opencode',
+    activity: { status: 'thinking', detail: 'Thinking...', updated_at: 20 },
+    tokens: { in: 2000, out: 1000 },
+    session_start: 1_800_000_000_000,
+  }, { visible: true });
+
+  const presence = buildPresence([[claude, opencode]]);
+  assert.strictEqual(presence.details, 'Working on app [2 sessions]');
+  assert.strictEqual(presence.state, '4.5k tokens | DeepSeek V4.1 Flash');
+  assert.strictEqual(presence.smallImageKey, 'status-thinking');
+  assert.match(presence.largeImageText, /2 sessions \| 1 Claude Code, 1 OpenCode/);
+  assert.strictEqual(
+    presence.largeImageKey,
+    config.USING_LEGACY_APP ? 'claude-logo' : 'opencode-logo',
+  );
+
+  const modelPresence = buildPresence([[claude, opencode]], { imageMode: 'model' });
+  assert.strictEqual(modelPresence.largeImageKey, 'model-deepseek');
+});
+
+test('hidden OpenCode project identifies the client without leaking the name', () => {
+  const hidden = summarize({
+    client: 'opencode',
+    workspace: { project: 'secret', dir: '/secret' },
+    model: 'GPT-5',
+    activity: { status: 'idle', detail: 'Editing secret.js', updated_at: 1 },
+  }, { visible: false });
+
+  const presence = buildPresence([[hidden]]);
+  assert.strictEqual(presence.details, 'Using OpenCode');
+  assert.strictEqual(presence.smallImageText, 'Waiting for input');
+  assert.ok(!JSON.stringify(presence).includes('secret'));
+});
+
+test('older clients are treated as Claude Code by the server', () =>
+  withServer({}, async (as) => {
+    const legacy = {
+      project: 'old',
+      model: 'Opus 5',
+      tokensIn: 10,
+      tokensOut: 5,
+      updated: 1,
+      status: 'coding',
+      detail: 'Editing old.js',
+    };
+    await exchange([legacy], as('one'));
+    const seen = await exchange([session('b', 2)], as('two'));
+    assert.strictEqual(seen.others[0][0].client, 'claude');
+    assert.strictEqual(seen.others[0][0].modelFamily, 'other');
+  }));
+
+test('the server keeps client identity so machines count both together', () =>
+  withServer({}, async (as) => {
+    const claude = summarize({
+      client: 'claude',
+      workspace: { project: 'app', dir: '/home/me/app' },
+      activity: { status: 'coding', updated_at: 1 },
+    }, { visible: true });
+    const opencode = summarize({
+      client: 'opencode',
+      workspace: { project: 'app', dir: '/home/me/app' },
+      model: 'DeepSeek V4',
+      model_id: 'deepseek-v4',
+      activity: { status: 'idle', updated_at: 2 },
+    }, { visible: true });
+
+    await exchange([claude], as('one'));
+    const seenByTwo = await exchange([opencode], as('two'));
+    assert.strictEqual(seenByTwo.others[0][0].client, 'claude');
+    assert.strictEqual(seenByTwo.same.length, 0);
+
+    const seenByOne = await exchange([claude], as('one'));
+    assert.strictEqual(seenByOne.others[0][0].client, 'opencode');
+
+    const presence = buildPresence([[claude], seenByOne.others[0]]);
+    assert.strictEqual(presence.details, 'Working on app [2 sessions, 2 machines]');
+  }));

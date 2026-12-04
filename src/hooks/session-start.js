@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-const { spawn, execSync } = require('child_process');
-const path = require('path');
+const { detectWorkspace } = require('../workspace');
 
 function readStdin(timeoutMs) {
   return new Promise((resolve) => {
@@ -24,56 +23,16 @@ async function main() {
     const cwd = input.cwd || process.cwd();
     if (!sessionId) return;
 
-    // Detect project name and git branch
-    let project = path.basename(cwd);
-    let branch = null;
-    let root = null;
-    let remote = null;
-
-    // Try to get git repo name and branch
-    try {
-      branch = execSync('git rev-parse --abbrev-ref HEAD', {
-        cwd,
-        timeout: 2000,
-        encoding: 'utf8',
-        stdio: ['pipe', 'pipe', 'pipe'],
-        windowsHide: true,
-      }).trim();
-
-      // Use git repo root folder name as project name (more accurate than cwd)
-      const repoRoot = execSync('git rev-parse --show-toplevel', {
-        cwd,
-        timeout: 2000,
-        encoding: 'utf8',
-        stdio: ['pipe', 'pipe', 'pipe'],
-        windowsHide: true,
-      }).trim();
-      root = repoRoot;
-      try {
-        remote = require('../repo').githubUrl(execSync('git remote get-url origin', {
-          cwd,
-          timeout: 2000,
-          encoding: 'utf8',
-          stdio: ['pipe', 'pipe', 'pipe'],
-          windowsHide: true,
-        }));
-      } catch {}
-      project = path.basename(repoRoot);
-    } catch {}
-
-    // Don't expose user directory names (e.g. "david", "john")
-    const homedir = require('os').homedir();
-    if (cwd === homedir || cwd === homedir.replace(/\\/g, '/')) {
-      project = 'Home';
-    }
-
-    // Write initial bridge state
+    const config = require('../config');
     const bridge = require('../bridge');
-    bridge.write(sessionId, {
+    const key = config.bridgeKey('claude', sessionId);
+
+    bridge.write(key, {
       session_id: sessionId,
+      client: 'claude',
       session_start: Date.now(),
       timestamp: Math.floor(Date.now() / 1000),
-      workspace: { project, branch, dir: cwd, root, remote },
+      workspace: detectWorkspace(cwd),
       activity: {
         status: 'idle',
         detail: 'Starting session',
@@ -82,14 +41,7 @@ async function main() {
       },
     });
 
-    // Spawn daemon as detached background process
-    const daemonPath = path.join(__dirname, '..', 'daemon.js');
-    const child = spawn(process.execPath, [daemonPath, sessionId], {
-      detached: true,
-      stdio: 'ignore',
-      windowsHide: true,
-    });
-    child.unref();
+    bridge.ensureDaemon(key, cwd);
   } catch {
     // Never break Claude Code
   }

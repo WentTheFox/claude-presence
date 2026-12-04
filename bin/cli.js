@@ -1,37 +1,59 @@
 #!/usr/bin/env node
 
 const command = process.argv[2];
+const args = process.argv.slice(3);
 
 function printHelp() {
   console.log(`
-claude-presence - Discord Rich Presence for Claude Code CLI
+${require('../package.json').name} - Discord Rich Presence for Claude Code and OpenCode
 
 Usage:
-  claude-presence <command>
+  code-presence <command>
 
 Commands:
-  setup       Install hooks into Claude Code settings
-  uninstall   Remove hooks and restore original settings
+  setup       Install hooks/plugin for Claude Code and OpenCode
+  uninstall   Remove hooks/plugin and restore original settings
   status      Show current presence status
+
+Setup options:
+  --claude-only    Only install Claude Code hooks
+  --opencode-only  Only install the OpenCode plugin
+  --all            Install for both clients
+  --no-claude      Skip Claude Code
+  --no-opencode    Skip OpenCode
 
 Options:
   --help, -h  Show this help message
   --version   Show version
 
 Examples:
-  claude-presence setup       # Install (run once)
-  claude-presence uninstall   # Remove completely
-  claude-presence status      # Check if it's working
+  code-presence setup               # Install for detected clients
+  code-presence setup --all         # Install for both
+  code-presence uninstall           # Remove completely
+  code-presence status              # Check if it's working
 `);
+}
+
+function setupOptions() {
+  const options = {};
+  if (args.includes('--claude-only')) return { claude: true, opencode: false };
+  if (args.includes('--opencode-only')) return { claude: false, opencode: true };
+  if (args.includes('--all')) return { claude: true, opencode: true };
+  if (args.includes('--no-claude')) options.claude = false;
+  if (args.includes('--no-opencode')) options.opencode = false;
+  return options;
 }
 
 function showStatus() {
   const fs = require('fs');
+  const path = require('path');
   const config = require('../src/config');
+  const opencode = require('../src/opencode/install');
+  const { clientLabel } = require('../src/presence');
 
-  console.log('claude-presence status\n');
+  console.log(`${config.APP_NAME} status\n`);
 
-  // Check settings.json for hooks
+  // Claude Code settings.json
   let settings = {};
   try {
     settings = JSON.parse(fs.readFileSync(config.SETTINGS_PATH, 'utf8'));
@@ -41,18 +63,20 @@ function showStatus() {
   let installedHooks = 0;
   for (const event of hookEvents) {
     const hooks = settings.hooks?.[event] || [];
-    const hasPresence = hooks.some((e) => e.hooks?.some((h) => h.command?.includes('claude-presence')));
-    console.log(`  ${event}: ${hasPresence ? 'installed' : 'not installed'}`);
+    const hasPresence = hooks.some((e) => e.hooks?.some((h) => config.isOwnedCommand(h.command)));
     if (hasPresence) installedHooks++;
   }
+  const statuslineInstalled = config.isOwnedCommand(settings.statusLine?.command);
+  console.log(`  Claude Code hooks: ${installedHooks}/${hookEvents.length} installed`);
+  console.log(`  Claude Code statusline: ${statuslineInstalled ? 'installed' : 'not installed'}`);
 
-  const statuslineInstalled = settings.statusLine?.command?.includes('claude-presence');
-  console.log(`  StatusLine: ${statuslineInstalled ? 'installed' : 'not installed'}`);
-
-  console.log(`\n  Hooks installed: ${installedHooks}/4`);
+  const opencodeInstalled = opencode.isInstalled();
+  const opencodeCurrent = opencodeInstalled && opencode.isCurrent();
+  console.log(`  OpenCode plugin: ${opencodeInstalled ? (opencodeCurrent ? 'installed' : 'installed (stale - re-run setup)') : 'not installed'}`);
+  if (opencodeInstalled) console.log(`    ${opencode.pluginFile()}`);
 
   // Check Client ID
-  console.log(`\n  Client ID: ${config.DISCORD_CLIENT_ID === 'YOUR_CLIENT_ID' ? 'NOT SET' : config.DISCORD_CLIENT_ID}`);
+  console.log(`\n  Discord Client ID: ${config.DISCORD_CLIENT_ID === 'YOUR_CLIENT_ID' ? 'NOT SET' : config.DISCORD_CLIENT_ID}`);
 
   // Check for active sessions
   try {
@@ -67,11 +91,11 @@ function showStatus() {
 
     for (const sessionFile of sessions) {
       try {
-        const data = JSON.parse(fs.readFileSync(require('path').join(config.BRIDGE_DIR, sessionFile), 'utf8'));
+        const data = JSON.parse(fs.readFileSync(path.join(config.BRIDGE_DIR, sessionFile), 'utf8'));
         const project = data.workspace?.project || 'unknown';
         const status = data.activity?.status || 'unknown';
         const model = data.model || 'unknown';
-        console.log(`\n  Session: ${project} | ${model} | ${status}`);
+        console.log(`\n  [${clientLabel(data.client)}] ${project} | ${model} | ${status}`);
         if (data.tokens) {
           console.log(`    Tokens: ${data.tokens.in} in / ${data.tokens.out} out`);
           totalTokensIn += data.tokens.in || 0;
@@ -91,13 +115,13 @@ function showStatus() {
   // Check original statusline
   const originalCmd = config.getOriginalStatusline();
   if (originalCmd) {
-    console.log(`\n  Original statusline saved: yes`);
+    console.log(`\n  Original Claude Code statusline saved: yes`);
   }
 }
 
 switch (command) {
   case 'setup':
-    require('../src/cli/setup').run();
+    require('../src/cli/setup').run(setupOptions());
     break;
   case 'uninstall':
     require('../src/cli/uninstall').run();

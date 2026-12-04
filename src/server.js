@@ -10,13 +10,19 @@ const MAX_MACHINES = 20;
 
 const text = (v) => (typeof v === 'string' ? v.slice(0, 128) : null);
 const number = (v) => (Number.isFinite(v) && v >= 0 ? v : 0);
+const CLIENT_IDS = new Set(['claude', 'opencode']);
+const MODEL_FAMILIES = new Set([
+  'anthropic', 'openai', 'google', 'deepseek', 'meta', 'mistral', 'ollama', 'xai', 'other',
+]);
 
 function clean(s) {
   const repoUrl = text(s?.repoUrl);
   return {
+    client: CLIENT_IDS.has(s?.client) ? s.client : 'claude',
     project: text(s?.project),
     repoUrl: repoUrl && repoUrl.startsWith('https://github.com/') ? repoUrl : null,
     model: text(s?.model),
+    modelFamily: MODEL_FAMILIES.has(s?.modelFamily) ? s.modelFamily : 'other',
     version: text(s?.version),
     tokensIn: number(s?.tokensIn),
     tokensOut: number(s?.tokensOut),
@@ -79,14 +85,14 @@ function createServer({ token, ttlMs = 60_000, now = Date.now } = {}) {
 }
 
 if (require.main === module) {
-  const token = process.env.CLAUDE_PRESENCE_TOKEN;
+  const token = process.env.CODE_PRESENCE_TOKEN || process.env.CLAUDE_PRESENCE_TOKEN;
   if (!token || token.length < 16) {
-    console.error('Set CLAUDE_PRESENCE_TOKEN to a secret of at least 16 characters.');
+    console.error('Set CODE_PRESENCE_TOKEN to a secret of at least 16 characters.');
     process.exit(1);
   }
   const port = Number(process.env.PORT) || 8787;
   const server = createServer({ token });
-  server.listen(port, () => console.log(`claude-presence server listening on :${port}`));
+  server.listen(port, () => console.log(`code-presence server listening on :${port}`));
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(0));
 }
 

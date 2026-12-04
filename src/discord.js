@@ -36,9 +36,10 @@ class DiscordPresence {
         this.reconnecting = false;
         if (this.onReady) this.onReady(); // [patch]
       });
-      client.on('error', () => { // [patch] unhandled 'error' events crashed the daemon
+      client.on('error', (err) => { // [patch] unhandled 'error' events crashed the daemon
         if (!current()) return;
         this.connected = false;
+        if (this.onError) this.onError(err);
         if (!this.destroyed) this._scheduleReconnect();
       });
 
@@ -50,10 +51,11 @@ class DiscordPresence {
 
       await client.login();
       if (current()) this.connected = true;
-    } catch {
+    } catch (err) {
       // A timed-out handshake leaves the socket open
       this._discard();
       this.connected = false;
+      if (this.onError) this.onError(err);
       if (!this.destroyed) this._scheduleReconnect();
     }
   }
@@ -81,8 +83,9 @@ class DiscordPresence {
 
     try {
       await this.client.user.setActivity(activityData);
-    } catch {
+    } catch (err) {
       this.connected = false;
+      if (this.onError) this.onError(err);
       if (!this.destroyed) this._scheduleReconnect();
     }
   }

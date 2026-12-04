@@ -3,12 +3,12 @@ const path = require('path');
 const config = require('./config');
 
 function ensureDir() {
-  fs.mkdirSync(config.BRIDGE_DIR, { recursive: true });
+  fs.mkdirSync(config.BRIDGE_DIR, { recursive: true, mode: 0o700 });
 }
 
-function write(sessionId, partialData) {
+function write(key, partialData) {
   ensureDir();
-  const filePath = config.bridgePath(sessionId);
+  const filePath = config.bridgePath(key);
   const tmpPath = filePath + '.tmp';
 
   let existing = {};
@@ -24,37 +24,39 @@ function write(sessionId, partialData) {
     merged.activity = { ...existing.activity, ...partialData.activity };
   }
 
-  fs.writeFileSync(tmpPath, JSON.stringify(merged, null, 2));
+  fs.writeFileSync(tmpPath, JSON.stringify(merged, null, 2), { mode: 0o600 });
   fs.renameSync(tmpPath, filePath);
 }
 
-function read(sessionId) {
+function read(key) {
   try {
-    return JSON.parse(fs.readFileSync(config.bridgePath(sessionId), 'utf8'));
+    return JSON.parse(fs.readFileSync(config.bridgePath(key), 'utf8'));
   } catch {
     return null;
   }
 }
 
-function remove(sessionId) {
-  try { fs.unlinkSync(config.bridgePath(sessionId)); } catch {}
-  try { fs.unlinkSync(config.bridgePath(sessionId) + '.tmp'); } catch {}
-  try { fs.unlinkSync(config.pidPath(sessionId)); } catch {}
+function remove(key) {
+  try { fs.unlinkSync(config.bridgePath(key)); } catch {}
+  try { fs.unlinkSync(config.bridgePath(key) + '.tmp'); } catch {}
+  try { fs.unlinkSync(config.pidPath(key)); } catch {}
 }
 
-function writePid(sessionId, pid) {
+function writePid(key, pid) {
   ensureDir();
-  fs.writeFileSync(config.pidPath(sessionId), String(pid));
+  fs.writeFileSync(config.pidPath(key), String(pid), { mode: 0o600 });
 }
 
-function readPid(sessionId) {
+function readPid(key) {
   try {
-    return parseInt(fs.readFileSync(config.pidPath(sessionId), 'utf8').trim(), 10);
+    return parseInt(fs.readFileSync(config.pidPath(key), 'utf8').trim(), 10);
   } catch {
     return null;
   }
 }
 
+// `_key` is the bridge filename key, which can differ from session_id (OpenCode uses a
+// prefixed key). It is never sent to Discord or the combining server.
 function readAllSessions() {
   const sessions = [];
   try {
@@ -63,7 +65,10 @@ function readAllSessions() {
       if (file.startsWith('session-') && file.endsWith('.json')) {
         try {
           const data = JSON.parse(fs.readFileSync(path.join(config.BRIDGE_DIR, file), 'utf8'));
-          if (data) sessions.push(data);
+          if (data) {
+            data._key = file.slice('session-'.length, -'.json'.length);
+            sessions.push(data);
+          }
         } catch {}
       }
     }
@@ -71,31 +76,62 @@ function readAllSessions() {
   return sessions;
 }
 
+function keyOf(session) {
+  return session?._key || session?.bridge_key || session?.session_id;
+}
+
 function isAlive(pid) {
   if (!pid || Number.isNaN(pid)) return false;
   try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
 }
 
-// [patch] Respawn the daemon if it is not running (it used to start only on SessionStart,
-// so a crash or Discord restart killed presence for the rest of the session).
-function ensureDaemon(sessionId, cwd) {
+function killDaemon(key) {
+  const pid = readPid(key);
+  if (!pid) return false;
   try {
-    const data = read(sessionId) || {};
+    process.kill(pid, 'SIGTERM');
+    return true;
+  } catch {
+    // Process already dead - that's fine
+    return false;
+  }
+}
+
+// Respawn the daemon if it is not running. It used to start only on SessionStart, so a
+// crash or Discord restart killed presence for the rest of the session.
+// nodePath is baked into the generated OpenCode plugin, whose host process is Bun rather
+// than Node, so process.execPath would point at the wrong binary there.
+function ensureDaemon(key, cwd, options = {}) {
+  try {
+    const data = read(key) || {};
     if (!data.workspace && cwd) {
-      write(sessionId, {
-        session_id: sessionId,
+      write(key, {
+        session_id: data.session_id || key,
+        client: data.client || 'claude',
         session_start: data.session_start || Date.now(),
         workspace: { project: path.basename(cwd), branch: null, dir: cwd },
       });
     }
-    if (isAlive(readPid(sessionId))) return;
+    if (isAlive(readPid(key))) return;
     const { spawn } = require('child_process');
-    const child = spawn(process.execPath, [path.join(__dirname, 'daemon.js'), sessionId], {
+    const child = spawn(options.nodePath || process.execPath, [path.join(__dirname, 'daemon.js'), key], {
       detached: true, stdio: 'ignore', windowsHide: true,
     });
-    writePid(sessionId, child.pid);
+    writePid(key, child.pid);
     child.unref();
   } catch {}
 }
 
-module.exports = { ensureDir, write, read, readAllSessions, remove, writePid, readPid, isAlive, ensureDaemon };
+module.exports = {
+  ensureDir,
+  write,
+  read,
+  readAllSessions,
+  remove,
+  writePid,
+  readPid,
+  keyOf,
+  isAlive,
+  killDaemon,
+  ensureDaemon,
+};
