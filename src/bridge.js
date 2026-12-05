@@ -9,7 +9,7 @@ function ensureDir() {
 function write(key, partialData) {
   ensureDir();
   const filePath = config.bridgePath(key);
-  const tmpPath = filePath + '.tmp';
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`;
 
   let existing = {};
   try {
@@ -24,8 +24,13 @@ function write(key, partialData) {
     merged.activity = { ...existing.activity, ...partialData.activity };
   }
 
-  fs.writeFileSync(tmpPath, JSON.stringify(merged, null, 2), { mode: 0o600 });
-  fs.renameSync(tmpPath, filePath);
+  try {
+    fs.writeFileSync(tmpPath, JSON.stringify(merged, null, 2), { mode: 0o600 });
+    fs.renameSync(tmpPath, filePath);
+  } catch (err) {
+    try { fs.unlinkSync(tmpPath); } catch {}
+    throw err;
+  }
 }
 
 function read(key) {
@@ -39,6 +44,15 @@ function read(key) {
 function remove(key) {
   try { fs.unlinkSync(config.bridgePath(key)); } catch {}
   try { fs.unlinkSync(config.bridgePath(key) + '.tmp'); } catch {}
+  // Clean up unique temp files left by a crash or a concurrent writer.
+  try {
+    const prefix = `session-${key}.json.`;
+    for (const file of fs.readdirSync(config.BRIDGE_DIR)) {
+      if (file.startsWith(prefix) && file.endsWith('.tmp')) {
+        try { fs.unlinkSync(path.join(config.BRIDGE_DIR, file)); } catch {}
+      }
+    }
+  } catch {}
   try { fs.unlinkSync(config.pidPath(key)); } catch {}
 }
 

@@ -24,6 +24,10 @@ const EVENT_TYPES = [
 
 const REFRESH_THROTTLE_MS = 1000;
 const MODEL_CACHE_MS = 60_000;
+// A session whose OpenCode record has not changed for this long is no longer part of
+// the live presence. This is event-driven: it is checked when an event arrives, and the
+// daemon's orphan timer removes the bridge file if no event arrives at all.
+const PRUNE_AFTER_MS = 30 * 60 * 1000;
 
 function log(...parts) {
   try {
@@ -67,6 +71,21 @@ class OpenCodePresence {
 
   key(sessionID) {
     return config.bridgeKey('opencode', sessionID);
+  }
+
+  // Child sessions never own a bridge file, archived sessions are finished, and a
+  // session whose OpenCode record has not changed for a while is history rather than
+  // something currently open.
+  isStaleInfo(info) {
+    if (!info) return true;
+    if (info.parentID || info.time?.archived) return true;
+    const last = Math.max(
+      info.time?.updated || 0,
+      info.time?.idle || 0,
+      info.time?.busy || 0,
+      info.time?.created || 0,
+    );
+    return Date.now() - last > PRUNE_AFTER_MS;
   }
 
   async subscribe(signal) {
@@ -209,16 +228,18 @@ class OpenCodePresence {
   }
 
   async doRefresh(sessionID) {
-    const info = await this.ctx.session.get({ sessionID });
+    let info;
+    try {
+      info = await this.ctx.session.get({ sessionID });
+    } catch {
+      // Plugin reloads can leave a context where session.get is unavailable. Activity
+      // writes and the daemon's orphan timer still keep the presence correct.
+      return;
+    }
     if (!info || this.ignored.has(sessionID)) return;
 
-    // Subagent child sessions are represented by their parent's "Running subagent"
-    // activity; only top-level sessions own a bridge file.
-    if (info.parentID) {
-      this.ignored.add(sessionID);
-      this.sessions.delete(sessionID);
-      bridge.killDaemon(this.key(sessionID));
-      bridge.remove(this.key(sessionID));
+    if (this.isStaleInfo(info)) {
+      this.cleanup(sessionID);
       return;
     }
 
@@ -285,6 +306,30 @@ class OpenCodePresence {
     };
   }
 
+  // Sweep bridge files left by earlier plugin runs. This runs once when the plugin
+  // loads, so old tabs from before this fix disappear immediately.
+  async pruneStale() {
+    let removed = 0;
+    for (const session of bridge.readAllSessions()) {
+      if (session.client !== 'opencode') continue;
+      const sessionID = session.session_id;
+      if (!sessionID) continue;
+      try {
+        const info = await this.ctx.session.get({ sessionID });
+        if (info && this.isStaleInfo(info)) {
+          this.cleanup(sessionID);
+          removed++;
+        }
+      } catch (err) {
+        // A plugin instance is scoped to one location, so session.get can fail for a
+        // session owned by another location. Leave those to their own instance or to
+        // the daemon's orphan timer instead of treating the error as deletion.
+        log(`prune: could not read ${sessionID}:`, err);
+      }
+    }
+    return removed;
+  }
+
   cleanup(sessionID) {
     this.ignored.add(sessionID);
     this.sessions.delete(sessionID);
@@ -301,6 +346,7 @@ function createPlugin({ nodePath } = {}) {
     async setup(ctx) {
       const presence = new OpenCodePresence(ctx, { nodePath });
       const controller = new AbortController();
+      log('plugin loaded', ctx.app?.version || '');
       void presence.subscribe(controller.signal);
 
       try {
@@ -327,4 +373,5 @@ module.exports = {
   tokenPair,
   prettyModel,
   EVENT_TYPES,
+  PRUNE_AFTER_MS,
 };

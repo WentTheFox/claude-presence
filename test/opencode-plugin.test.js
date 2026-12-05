@@ -58,6 +58,16 @@ test('pretty model ids are readable fallbacks', () => {
   assert.strictEqual(prettyModel('gpt-5'), 'GPT 5');
 });
 
+test('stale, archived, and child sessions are not kept in presence', () => {
+  const presence = new OpenCodePresence({ app: { version: 'test' } }, {});
+  const now = Date.now();
+  assert.strictEqual(presence.isStaleInfo({ time: { updated: now } }), false);
+  assert.strictEqual(presence.isStaleInfo({ time: { updated: now - 31 * 60 * 1000 } }), true);
+  assert.strictEqual(presence.isStaleInfo({ time: { updated: now, archived: now } }), true);
+  assert.strictEqual(presence.isStaleInfo({ parentID: 'parent', time: { updated: now } }), true);
+  assert.strictEqual(presence.isStaleInfo(null), true);
+});
+
 function fakeContext(dir, sessionOverrides = {}) {
   return {
     app: { version: '2.4.4' },

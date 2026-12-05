@@ -1,6 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 const config = require('../src/config');
 const bridge = require('../src/bridge');
 
@@ -18,6 +20,9 @@ test('readAllSessions exposes the bridge key, not just session_id', () => {
     assert.ok(own);
     assert.strictEqual(bridge.keyOf(own), key);
     assert.strictEqual(bridge.keyOf({ session_id: 'legacy' }), 'legacy');
+    const temps = fs.readdirSync(config.BRIDGE_DIR)
+      .filter((f) => f.startsWith(`session-${key}.json.`) && f.endsWith('.tmp'));
+    assert.deepStrictEqual(temps, []);
   } finally {
     bridge.remove(key);
   }

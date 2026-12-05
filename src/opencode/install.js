@@ -31,10 +31,19 @@ function getPluginSource({
   nodePath = resolveNodePath(),
 } = {}) {
   const modulePath = path.join(packageRoot, 'src', 'opencode', 'plugin.js');
+  const srcRoot = path.join(packageRoot, 'src');
   return `// ${MARKER}. Re-run \`${config.APP_NAME} setup\` after moving the package or Node.
 import { createRequire } from 'node:module';
+import path from 'node:path';
 
 const require = createRequire(import.meta.url);
+const srcRoot = ${JSON.stringify(srcRoot)};
+try {
+  for (const id of Object.keys(require.cache)) {
+    if (!path.relative(srcRoot, id).startsWith('..')) delete require.cache[id];
+  }
+} catch {}
+
 const { createPlugin } = require(${JSON.stringify(modulePath)});
 
 export default createPlugin({ nodePath: ${JSON.stringify(nodePath)} });

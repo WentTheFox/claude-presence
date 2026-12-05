@@ -134,7 +134,7 @@ OpenCode tools:
 | `question` | `Asking a question` |
 | Anything else | `Using <tool>` |
 
-A turn that has finished, or 2 minutes of silence, shows `Waiting for input`.
+A turn that has finished shows `Waiting for input`.
 
 OpenCode subagent child sessions are not counted as separate sessions; the
 parent shows `Running subagent` while they work.

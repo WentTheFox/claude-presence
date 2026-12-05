@@ -98,7 +98,6 @@ function isOwnedCommand(command) {
   return OWNED_SCRIPTS.some((script) => normalized.includes('/' + script));
 }
 
-const IDLE_TIMEOUT_MS = 120_000;
 const RECONNECT_INTERVAL_MS = 15_000;
 const ORPHAN_TIMEOUT_MS = 600_000;
 const WATCH_INTERVAL_MS = 1500;
@@ -212,7 +211,6 @@ module.exports = {
   IMAGE_KEYS,
   PACKAGE_ROOT,
   isOwnedCommand,
-  IDLE_TIMEOUT_MS,
   RECONNECT_INTERVAL_MS,
   ORPHAN_TIMEOUT_MS,
   WATCH_INTERVAL_MS,

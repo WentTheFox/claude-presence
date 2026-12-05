@@ -42,7 +42,6 @@ const discord = new DiscordPresence();
 // [patch] Re-send presence after every (re)connect, e.g. when Discord restarts
 discord.onReady = () => { logInfo('connected to Discord'); lastSent = null; onBridgeChange().catch(() => {}); };
 discord.onError = (err) => logError(err);
-let idleTimer = null;
 let orphanTimer = null;
 
 // A session is stale when it has had no activity for longer than the orphan timeout
@@ -81,21 +80,12 @@ async function summary(session) {
   return summarize(session, { visible, repoUrl });
 }
 
-function resetIdleTimer() {
-  if (idleTimer) clearTimeout(idleTimer);
-  idleTimer = setTimeout(() => {
-    const data = bridge.read(key);
-    if (data) {
-      bridge.write(key, {
-        activity: { status: 'idle', detail: 'Waiting for input', tool: null, updated_at: Math.floor(Date.now() / 1000) },
-      });
-    }
-  }, config.IDLE_TIMEOUT_MS);
-}
-
 function resetOrphanTimer() {
   if (orphanTimer) clearTimeout(orphanTimer);
   orphanTimer = setTimeout(() => {
+    // No bridge activity for the orphan timeout: drop this session's file so it does
+    // not linger in status counts after the daemon exits.
+    bridge.remove(key);
     cleanup();
     process.exit(0);
   }, config.ORPHAN_TIMEOUT_MS);
@@ -128,7 +118,6 @@ async function onBridgeChange() {
   const myData = bridge.read(key);
   if (!myData) return;
 
-  resetIdleTimer();
   resetOrphanTimer();
 
   localSessions = await Promise.all(liveSessions().map(summary));
@@ -136,7 +125,6 @@ async function onBridgeChange() {
 }
 
 async function cleanup() {
-  if (idleTimer) clearTimeout(idleTimer);
   if (orphanTimer) clearTimeout(orphanTimer);
   if (syncTimer) clearInterval(syncTimer);
 
